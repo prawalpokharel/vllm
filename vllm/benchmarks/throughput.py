@@ -25,7 +25,7 @@ from vllm.benchmarks.datasets import (
     add_random_multimodal_dataset_args,
     get_samples,
 )
-from vllm.benchmarks.lib.energy import GpuEnergyMeter
+from vllm.benchmarks.lib.energy import GpuEnergyMeter, print_energy_results
 from vllm.benchmarks.lib.utils import convert_to_pytorch_benchmark_format, write_to_json
 from vllm.engine.arg_utils import AsyncEngineArgs, EngineArgs
 from vllm.inputs import TextPrompt, TokensPrompt
@@ -1176,13 +1176,7 @@ def main(args: argparse.Namespace):
     energy_results = (
         energy_meter.get_results(total_output_tokens) if energy_meter else {}
     )
-    if energy_results:
-        print(f"GPU energy: {energy_results['gpu_energy_j']:.3f} J")
-        print(f"Average total GPU power: {energy_results['gpu_avg_power_w']:.3f} W")
-        if (
-            energy_per_token := energy_results["gpu_energy_per_output_token_j"]
-        ) is not None:
-            print(f"GPU energy per output token: {energy_per_token:.6f} J/token")
+    print_energy_results(energy_results)
 
     # Output JSON results if specified
     if args.output_json:

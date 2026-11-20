@@ -6,11 +6,13 @@ import argparse
 import json
 import os
 import time
+from contextlib import nullcontext
 from typing import Any
 
 import numpy as np
 from tqdm import tqdm
 
+from vllm.benchmarks.lib.energy import GpuEnergyMeter, print_energy_results
 from vllm.benchmarks.lib.utils import convert_to_pytorch_benchmark_format, write_to_json
 from vllm.engine.arg_utils import EngineArgs
 from vllm.inputs import TextPrompt, TokensPrompt
@@ -70,6 +72,16 @@ def add_cli_args(parser: FlexibleArgumentParser):
             "detokenization time in the latency measurement)"
         ),
     )
+    parser.add_argument(
+        "--energy-gpu-ids",
+        type=str,
+        nargs="+",
+        default=None,
+        help="Measure whole-device energy over the timed iterations for "
+        "CUDA-visible GPU ordinals or GPU/MIG UUIDs. Numeric IDs follow "
+        "CUDA_VISIBLE_DEVICES mapping. Requires energy-counter support. "
+        "Cannot be combined with --profile.",
+    )
 
     parser = EngineArgs.add_cli_args(parser)
     # V1 enables prefix caching by default which skews the latency
@@ -78,6 +90,11 @@ def add_cli_args(parser: FlexibleArgumentParser):
 
 
 def main(args: argparse.Namespace):
+    if args.energy_gpu_ids is not None and args.profile:
+        raise ValueError("--energy-gpu-ids cannot be combined with --profile")
+    energy_meter = (
+        GpuEnergyMeter(args.energy_gpu_ids) if args.energy_gpu_ids is not None else None
+    )
     engine_args = EngineArgs.from_cli_args(args)
 
     # Lazy import to avoid importing LLM when the bench command is not selected.
@@ -158,14 +175,20 @@ def main(args: argparse.Namespace):
 
     # Benchmark.
     latencies = []
-    for _ in tqdm(range(args.num_iters), desc="Bench iterations"):
-        latencies.append(run_to_completion(do_profile=False))
+    with energy_meter.measure() if energy_meter is not None else nullcontext():
+        for _ in tqdm(range(args.num_iters), desc="Bench iterations"):
+            latencies.append(run_to_completion(do_profile=False))
     latencies = np.array(latencies)
     percentages = [10, 25, 50, 75, 90, 99]
     percentiles = np.percentile(latencies, percentages)
     print(f"Avg latency: {np.mean(latencies)} seconds")
     for percentage, percentile in zip(percentages, percentiles):
         print(f"{percentage}% percentile latency: {percentile} seconds")
+    output_tokens = args.num_iters * args.batch_size * args.n * args.output_len
+    energy_results = (
+        energy_meter.get_results(output_tokens) if energy_meter is not None else {}
+    )
+    print_energy_results(energy_results)
 
     # Output JSON results if specified
     if args.output_json:
@@ -175,6 +198,7 @@ def main(args: argparse.Namespace):
             "latencies": latencies.tolist(),
             "percentiles": dict(zip(percentages, percentiles.tolist())),
         }
+        results.update(energy_results)
         with open(args.output_json, "w") as f:
             json.dump(results, f, indent=4)
         save_to_pytorch_benchmark_format(args, results)

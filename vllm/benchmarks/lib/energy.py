@@ -110,3 +110,12 @@ class GpuEnergyMeter:
                 self.energy_j / output_tokens if output_tokens > 0 else None
             ),
         }
+
+
+def print_energy_results(results: dict[str, float | list[int] | None]) -> None:
+    if not results:
+        return
+    print(f"GPU energy: {results['gpu_energy_j']:.3f} J")
+    print(f"Average total GPU power: {results['gpu_avg_power_w']:.3f} W")
+    if (energy_per_token := results["gpu_energy_per_output_token_j"]) is not None:
+        print(f"GPU energy per output token: {energy_per_token:.6f} J/token")

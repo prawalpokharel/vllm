@@ -1648,8 +1648,9 @@ throughput numbers correctly is also adjusted.
 
 ## Offline GPU energy measurements
 
-For the synchronous `vllm` and `vllm-chat` throughput backends,
-`--energy-gpu-ids` enables optional NVML cumulative energy-counter readings:
+For the synchronous `vllm` and `vllm-chat` throughput backends and for
+`vllm bench latency`, `--energy-gpu-ids` enables optional NVML cumulative
+energy-counter readings:
 
 ```bash
 CUDA_VISIBLE_DEVICES=2 vllm bench throughput \
@@ -1684,3 +1685,15 @@ metrics rather than returning a partial total. Short runs are sensitive to
 hardware counter resolution. Without this flag, NVML is not initialized and
 the result schema is unchanged. Async, HF, and MII backends are not supported
 by this option.
+
+In `vllm bench latency`, the measurement covers the `--num-iters` timed
+iterations, and energy per output token divides by
+`num_iters * batch_size * n * output_len`. The option cannot be combined with
+`--profile`. Each run uses one batch size, so repeated runs give energy per
+output token as a function of batch size:
+
+```bash
+vllm bench latency --model facebook/opt-125m \
+  --input-len 128 --output-len 128 --batch-size 32 \
+  --energy-gpu-ids 0 --output-json latency.json
+```
