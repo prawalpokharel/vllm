@@ -699,7 +699,8 @@ class CompilationConfig:
     compile_sizes: list[int | str] | None = None
     """Sizes to compile for inductor. In addition
     to integers, it also supports "cudagraph_capture_sizes" to
-    specify the sizes for cudagraph capture."""
+    specify the sizes for cudagraph capture.
+    Ignored under `VLLM_BATCH_INVARIANT=1`."""
 
     compile_ranges_endpoints: list[int] | None = None
     """Endpoints for Inductor compile ranges.
@@ -1290,6 +1291,10 @@ class CompilationConfig:
         - initialize compile_sizes
         """
         computed_compile_sizes: list[int] = []
+        if self.compile_sizes and envs.VLLM_BATCH_INVARIANT:
+            # A static-shape graph need not match the dynamic-shape one bitwise.
+            logger.warning_once("VLLM_BATCH_INVARIANT=1: ignoring compile_sizes.")
+            self.compile_sizes = None
         if self.compile_sizes is not None:
             # de-duplicate the sizes provided by the config
             self.compile_sizes = list(set(self.compile_sizes))

@@ -1556,6 +1556,17 @@ def test_batch_invariant_breakable_cudagraph(
         default_breakable_cudagraph_architectures.cache_clear()
 
 
+def test_batch_invariant_ignores_compile_sizes(monkeypatch):
+    monkeypatch.setenv("VLLM_BATCH_INVARIANT", "1")
+    config = CompilationConfig(
+        cudagraph_capture_sizes=[],
+        max_cudagraph_capture_size=0,
+        compile_sizes=[503],
+    )
+    config.post_init_cudagraph_sizes()
+    assert config.compile_sizes == []
+
+
 def _breakable_resolution_stub(architecture: str):
     config = SimpleNamespace(
         model_config=SimpleNamespace(architectures=[architecture]),
